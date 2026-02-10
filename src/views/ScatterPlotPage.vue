@@ -43,10 +43,10 @@ const initChart = () => {
             containLabel: true
         },
         xAxis: {
-            name: 'Base Score',
+            name: 'Base Score (1-5)',
             type: 'value',
-            min: 0,
-            max: 10,
+            min: 1,
+            max: 5,
             splitLine: { show: false },
             axisLine: { lineStyle: { color: '#4aa' } }
         },

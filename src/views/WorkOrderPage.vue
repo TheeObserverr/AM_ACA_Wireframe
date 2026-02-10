@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, inject } from 'vue'
 import { MOCK_WORK_ORDERS, LINES, SYSTEMS } from '../data/mockData'
 import { Search, Document, Warning, CircleCheck, Download, MoreFilled, List, Filter } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -11,7 +11,8 @@ const filterSubSystem = ref('')
 const filterFrequency = ref('')
 const filterStatus = ref('')
 const filterRemarks = ref('')
-const selectedDate = ref(new Date('2026-02-01')) // Default to Feb 2026 or Current to match context
+const filterOverdue = ref('') // New filter
+const selectedDate = inject('globalDate', ref(new Date())) // Inject global date
 
 const showSubmitDialog = ref(false)
 const selectedRows = ref([])
@@ -57,6 +58,9 @@ const performSubmit = () => {
 
 const frequencyOptions = computed(() => {
     const freqs = new Set(MOCK_WORK_ORDERS.map(wo => wo.frequency))
+    // Add requested Yearly options
+    const yearly = Array.from({length: 10}, (_, i) => `${i + 1} Year`)
+    yearly.forEach(y => freqs.add(y))
     return Array.from(freqs)
 })
 
@@ -98,25 +102,37 @@ const filteredOrders = computed(() => {
     }).map(wo => {
         const val = parseFloat(wo.overdue)
         let dynamicStatus = 'On Track'
-        if (val > 25) dynamicStatus = 'Critical'
-        else if (val > 0) dynamicStatus = 'Warning'
+        if (val > 25) dynamicStatus = 'Severe Overdue'
+        else if (val > 0) dynamicStatus = 'Minor Overdue'
         else dynamicStatus = 'On Track'
 
         // Calculate Days Overdue
         // Format: MM/DD/YYYY
         // Frequency: "30 Days" -> 30
         const lastMaint = new Date(wo.lastMaint)
-        const freqDays = parseInt(wo.frequency) || 30
+        let freqDays = 30
+        if (wo.frequency.toLowerCase().includes('year')) {
+            freqDays = (parseInt(wo.frequency) || 1) * 365
+        } else {
+            freqDays = parseInt(wo.frequency) || 30
+        }
+        
+        // Calculate 25% Threshold
+        const thresholdDays = Math.round(freqDays * 0.25)
+
         const nextDue = new Date(lastMaint.getTime() + freqDays * 24 * 60 * 60 * 1000)
         
-        // Use selectedDate for reference or today? 
-        // Requests says "create a header... indicates number of days overdue". 
-        // Usually implied relative to "Now" or "Selected Date". Let's use Selected Date (simulated today).
         const refDate = selectedDate.value || new Date()
         const diffTime = refDate - nextDue
         const daysOverdue = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) 
         
-        return { ...wo, status: dynamicStatus, daysOverdue: daysOverdue }
+        return { ...wo, status: dynamicStatus, daysOverdue: daysOverdue, thresholdDays: thresholdDays }
+    }).filter(wo => {
+        // Post-calculation filters (Overdue Days)
+        if (filterOverdue.value === '> 3 Months') {
+            return wo.daysOverdue > 90
+        }
+        return true
     })
 })
 
@@ -136,8 +152,8 @@ const kpiCounts = computed(() => {
 
 const getStatusColor = (status) => {
     switch (status) {
-        case 'Critical': return '#ef4444' // Red-500
-        case 'Warning': return '#f59e0b' // Amber-500
+        case 'Severe Overdue': return '#ef4444' // Red-500
+        case 'Minor Overdue': return '#f59e0b' // Amber-500
         case 'On Track': return '#10b981' // Emerald-500
         default: return '#9ca3af'
     }
@@ -155,21 +171,6 @@ const sortDate = (a, b) => {
 
 <template>
   <div class="wo-page">
-      <!-- Top Nav / Date Selector -->
-      <div class="top-nav">
-          <div class="date-selector-pill">
-               <div class="pill-icon"><el-icon><List /></el-icon></div>
-               <el-date-picker 
-                    v-model="selectedDate" 
-                    type="month" 
-                    format="MMM YYYY"
-                    :clearable="false"
-                    class="pill-picker"
-                    popper-class="dark-picker"
-                />
-          </div>
-      </div>
-
       <!-- Header -->
       <div class="page-header">
           <div>
@@ -193,7 +194,7 @@ const sortDate = (a, b) => {
           </div>
           <div class="kpi-card">
               <div class="kpi-header">
-                  <span>CRITICAL</span>
+                  <span>SEVERE OVERDUE</span>
                   <div class="icon-box red"><el-icon><Warning /></el-icon></div>
               </div>
               <div class="kpi-val">{{ kpiCounts.critical }}</div>
@@ -201,7 +202,7 @@ const sortDate = (a, b) => {
           </div>
           <div class="kpi-card">
               <div class="kpi-header">
-                  <span>WARNING</span>
+                  <span>MINOR OVERDUE</span>
                   <div class="icon-box amber"><el-icon><Warning /></el-icon></div>
               </div>
               <div class="kpi-val">{{ kpiCounts.warning }}</div>
@@ -234,19 +235,18 @@ const sortDate = (a, b) => {
                 <el-option v-for="f in frequencyOptions" :key="f" :label="f" :value="f" />
           </el-select>
           <el-select v-model="filterStatus" placeholder="Status" class="dark-select" clearable size="large" style="width: 150px">
-                <el-option label="Critical" value="Critical" />
-                <el-option label="Warning" value="Warning" />
+                <el-option label="Severe Overdue" value="Severe Overdue" />
+                <el-option label="Minor Overdue" value="Minor Overdue" />
                 <el-option label="On Track" value="On Track" />
           </el-select>
           <el-select v-model="filterRemarks" placeholder="Remarks" class="dark-select" clearable size="large" style="width: 150px">
                 <el-option label="Has Remarks" value="Filled" />
                 <el-option label="Empty" value="Empty" />
           </el-select>
+          <el-select v-model="filterOverdue" placeholder="Overdue" class="dark-select" clearable size="large" style="width: 150px">
+                <el-option label="> 3 Months" value="> 3 Months" />
+          </el-select>
           <el-input v-model="searchQuery" placeholder="Search assets..." class="dark-search" :prefix-icon="Search" size="large" style="min-width: 200px; flex: 1;" />
-      </div>
-
-      <!-- Table (Element UI) -->
-      <div class="table-container">
             <el-table 
                 :data="filteredOrders" 
                 style="width: 100%"
@@ -256,11 +256,17 @@ const sortDate = (a, b) => {
                 @selection-change="handleSelectionChange"
             >
                 <el-table-column type="selection" width="55" />
-                <el-table-column label="WO ID / Asset" width="220" sortable prop="id">
+                <el-table-column label="Asset" width="220" sortable prop="assetId">
                     <template #default="scope">
-                          <div class="cell-main">{{ scope.row.id }}</div>
+                          <div class="cell-main">{{ scope.row.assetId }}</div>
                           <div class="cell-sub">{{ scope.row.assetName }}</div>
                     </template>
+                </el-table-column>
+                <el-table-column label="WO ID" width="160" sortable prop="id">
+                     <template #default="scope">
+                          <div class="cell-main">{{ scope.row.id }}</div>
+                          <div class="cell-sub">{{ scope.row.description }}</div>
+                     </template>
                 </el-table-column>
                 <el-table-column label="Location" width="180" sortable prop="location">
                      <template #default="scope">
@@ -283,9 +289,12 @@ const sortDate = (a, b) => {
                 <el-table-column prop="lastMaint" label="Last Maint." width="120" sortable :sort-method="sortDate" />
                 <el-table-column prop="daysOverdue" label="Days Overdue" width="140" sortable>
                     <template #default="scope">
-                        <span :class="{'text-red': scope.row.daysOverdue > 0, 'text-green': scope.row.daysOverdue <= 0}">
-                            {{ scope.row.daysOverdue > 0 ? '+' + scope.row.daysOverdue : scope.row.daysOverdue }} days
-                        </span>
+                        <div class="days-cell">
+                             <span :class="{'text-red': scope.row.daysOverdue > 0, 'text-green': scope.row.daysOverdue <= 0}">
+                                {{ scope.row.daysOverdue > 0 ? '+' + scope.row.daysOverdue : scope.row.daysOverdue }} days
+                            </span>
+                            <span class="threshold-sub">25% thresh: {{ scope.row.thresholdDays }} days</span>
+                        </div>
                     </template>
                 </el-table-column>
                 <el-table-column label="Status" min-width="150" sortable prop="status">
@@ -337,42 +346,6 @@ const sortDate = (a, b) => {
     padding: 32px;
     color: #e2e8f0;
     font-family: 'Inter', sans-serif;
-}
-
-/* Top Nav */
-.top-nav {
-    display: flex;
-    justify-content: center;
-    margin-bottom: 20px;
-}
-.date-selector-pill {
-    background-color: #0f172a;
-    border: 1px solid #3b82f6;
-    border-radius: 999px;
-    padding: 4px 16px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 40px;
-}
-.pill-icon {
-    color: #3b82f6;
-    display: flex;
-    align-items: center;
-}
-:deep(.pill-picker .el-input__wrapper) {
-    background-color: transparent !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-}
-:deep(.pill-picker .el-input__prefix) { display: none; }
-:deep(.pill-picker .el-input__inner) {
-    color: #3b82f6 !important;
-    font-weight: 600;
-    font-size: 1rem;
-    text-align: center;
-    width: 90px;
-    cursor: pointer;
 }
 
 /* Header */
@@ -490,4 +463,6 @@ const sortDate = (a, b) => {
 :deep(.el-select__selected-item) { color: #fff !important; }
 .text-red { color: #ef4444; font-weight: 600; }
 .text-green { color: #10b981; font-weight: 600; }
+.days-cell { display: flex; flex-direction: column; line-height: 1.2; }
+.threshold-sub { font-size: 0.75rem; color: #64748b; margin-top: 2px; }
 </style>

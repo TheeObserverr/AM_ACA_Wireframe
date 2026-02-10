@@ -64,31 +64,64 @@ const initChart = () => {
 
     const age = asset.value.age
     const startYear = new Date(asset.value.commissionDate).getFullYear()
+    const currentYear = new Date().getFullYear()
     
-    // Always stop at current year
-    const years = Array.from({length: age + 1}, (_, i) => startYear + i)
-
-    const baselineData = years.map((y, i) => {
-        const x = i
-        return Math.min(10, (asset.value.baseline / Math.pow(age, 1.2)) * Math.pow(x, 1.2)).toFixed(2)
-    })
-
-    const actualData = years.map((y, i) => {
-        const x = i
-        return Math.min(10, (asset.value.acaScore / Math.pow(age, 1.5)) * Math.pow(x, 1.5)).toFixed(2)
-    })
-
-    // Check if ANY point in history exceeded 6 to decide if we show the legend item
-    const hasHistoryOfIssues = actualData.some(val => parseFloat(val) > 6)
+    // Project up to Useful Life or 50 years max
+    const maxProjectionAge = Math.min(asset.value.usefulLife, 50)
     
-    // Mitigated Line Logic (Segmented)
-    const mitigatedData = years.map((y, i) => {
-        // Only return a value if the ACTUAL score at this point is > 6
-        if (parseFloat(actualData[i]) > 6) {
-             return (baselineData[i] * 0.8).toFixed(2)
+    // Generate years every 3 years
+    const yearsX = []
+    const baselineData = []
+    const actualData = []
+    
+    // Linear Regression Prep
+    let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0, count = 0
+    
+    // Generate data points
+    for (let i = 0; i <= maxProjectionAge; i += 3) {
+        const year = startYear + i
+        yearsX.push(year)
+        
+        // Baseline Curve (Simulated)
+        const baseVal = Math.min(10, (asset.value.baseline / Math.pow(age || 1, 1.2)) * Math.pow(i, 1.2)).toFixed(2)
+        baselineData.push(baseVal)
+
+        // Actual Curve (Only up to current age)
+        if (i <= age) {
+             const actVal = Math.min(10, (asset.value.acaScore / Math.pow(age || 1, 1.5)) * Math.pow(i, 1.5)).toFixed(2)
+             actualData.push(actVal)
+             
+             // Accumulate for Regression
+             const yVal = parseFloat(actVal)
+             sumX += i
+             sumY += yVal
+             sumXY += (i * yVal)
+             sumXX += (i * i)
+             count++
+        } else {
+            actualData.push(null)
         }
-        return null // Gap in the line
-    })
+    }
+    
+    // Calculate Linear Regression (Best Fit / Best Lift)
+    // y = mx + c
+    let slope = 0
+    let intercept = 0
+    let bestFitData = []
+
+    if (count > 1) {
+        slope = (count * sumXY - sumX * sumY) / (count * sumXX - sumX * sumX)
+        intercept = (sumY - slope * sumX) / count
+        
+        // Generate Best Fit line for ALL points
+        bestFitData = yearsX.map((_, idx) => {
+            const x = idx * 3 // Since yearsX is stepped by 3, restore x value
+            let val = slope * x + intercept
+            // Clamp to valid range if needed, or let it project
+            val = Math.max(0, Math.min(10, val))
+            return val.toFixed(2)
+        })
+    }
 
     const series = [
         { 
@@ -115,28 +148,25 @@ const initChart = () => {
             smooth: true, 
             itemStyle: { color: '#1B5E20' },
             lineStyle: { width: 3, type: 'solid' }
+        },
+        {
+            name: 'Best Lift',
+            type: 'line',
+            data: bestFitData,
+            smooth: false,
+            itemStyle: { color: '#ff0000' },
+            lineStyle: { type: 'dotted', width: 2 },
+            symbol: 'none'
         }
     ]
-
-    if (hasHistoryOfIssues) {
-        series.push({
-            name: 'Mitigated', 
-            type: 'line', 
-            data: mitigatedData, 
-            connectNulls: false, // Do NOT connect gaps; distinct segments only
-            smooth: true,
-            lineStyle: { type: 'dashed', width: 2 }, 
-            itemStyle: { color: '#1890ff' } 
-        })
-    }
 
     const option = {
         backgroundColor: '#ebfafa',
         title: { text: 'Degradation Curve', left: 'center', textStyle: { color: '#0d4e8c' } },
         tooltip: { trigger: 'axis' },
-        legend: { bottom: 10, data: hasHistoryOfIssues ? ['Actual', 'Base Line', 'Mitigated'] : ['Actual', 'Base Line'] },
+        legend: { bottom: 10, data: ['Actual', 'Base Line', 'Best Lift'] },
         grid: { left: '3%', right: '4%', bottom: '15%', containLabel: true },
-        xAxis: { type: 'category', boundaryGap: false, data: years, name: 'Year' },
+        xAxis: { type: 'category', boundaryGap: false, data: yearsX, name: 'Year' },
         yAxis: { type: 'value', name: 'Score', max: 10, min: 0 },
         series: series
     }
@@ -163,8 +193,8 @@ const getScoreColor = (score) => {
 }
 
 const getStatusColor = (status) => {
-    if (status === 'Critical') return '#ef4444'
-    if (status === 'Warning') return '#f59e0b'
+    if (status === 'Severe Overdue') return '#ef4444'
+    if (status === 'Minor Overdue') return '#f59e0b'
     return '#10b981'
 }
 </script>
@@ -196,11 +226,11 @@ const getStatusColor = (status) => {
                       <el-option label="High" value="High" />
                       <el-option label="Normal" value="Normal" />
                  </el-select>
-                 <el-select v-model="filterStatus" placeholder="Status" clearable size="small" style="width: 110px">
-                      <el-option label="Critical" value="Critical" />
-                      <el-option label="Warning" value="Warning" />
-                      <el-option label="On Track" value="On Track" />
-                 </el-select>
+                  <el-select v-model="filterStatus" placeholder="Status" clearable size="small" style="width: 150px">
+                       <el-option label="Severe Overdue" value="Severe Overdue" />
+                       <el-option label="Minor Overdue" value="Minor Overdue" />
+                       <el-option label="On Track" value="On Track" />
+                  </el-select>
                  <el-select v-model="filterValidation" placeholder="Val." clearable size="small" style="width: 90px">
                       <el-option label="Pass" value="Pass" />
                       <el-option label="Fail" value="Fail" />

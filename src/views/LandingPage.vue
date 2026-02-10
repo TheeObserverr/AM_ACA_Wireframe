@@ -11,8 +11,8 @@ const lineStats = computed(() => {
     const assets = MOCK_ASSETS.filter(a => a.lineId === line.id)
     stats[line.id] = {
       total: assets.length,
-      red: assets.filter(a => a.status === 'Critical').length,
-      amber: assets.filter(a => a.status === 'Warning').length,
+      red: assets.filter(a => a.status === 'Severe Overdue').length,
+      amber: assets.filter(a => a.status === 'Minor Overdue').length,
       green: assets.filter(a => a.status === 'On Track').length
     }
   })
@@ -26,9 +26,9 @@ const lineStats = computed(() => {
     <div class="dashboard-header">
       <h2>Asset Condition Overview</h2>
       <div class="legend">
-        <div class="legend-item"><span class="dot red"></span> Critical (>25%)</div>
-        <div class="legend-item"><span class="dot amber"></span> Warning (0-25%)</div>
-        <div class="legend-item"><span class="dot green"></span> On Track (<=0%)</div>
+        <div class="legend-item"><span class="dot red"></span> Severe Overdue</div>
+        <div class="legend-item"><span class="dot amber"></span> Minor Overdue</div>
+        <div class="legend-item"><span class="dot green"></span> On Track</div>
       </div>
     </div>
     

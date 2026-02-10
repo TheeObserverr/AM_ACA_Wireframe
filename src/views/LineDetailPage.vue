@@ -49,6 +49,12 @@ const criticalityOptions = [
     { label: 'Normal', value: 'Normal' }
 ]
 
+// Selection State
+const selectedAssets = ref([])
+const handleSelectionChange = (val) => {
+    selectedAssets.value = val
+}
+
 // Filtered Assets
 const filteredAssets = computed(() => {
     return assets.value.filter(asset => {
@@ -69,8 +75,8 @@ const systemStackData = computed(() => {
     
     return {
       name: sys.name,
-      red: sysAssets.filter(a => a.status === 'Critical').length,
-      amber: sysAssets.filter(a => a.status === 'Warning').length,
+      red: sysAssets.filter(a => a.status === 'Severe Overdue').length,
+      amber: sysAssets.filter(a => a.status === 'Minor Overdue').length,
       green: sysAssets.filter(a => a.status === 'On Track').length
     }
   }).filter(Boolean) // Remove systems with no assets
@@ -98,8 +104,8 @@ const renderBarChart = () => {
         axisLabel: { color: '#e0e1dd' } 
     },
     series: [
-      { name: 'Critical (>25%)', type: 'bar', stack: 'total', data: redData, itemStyle: { color: '#ef4444' } },
-      { name: 'Warning (0-25%)', type: 'bar', stack: 'total', data: amberData, itemStyle: { color: '#f59e0b' } },
+      { name: 'Severe Overdue (>25%)', type: 'bar', stack: 'total', data: redData, itemStyle: { color: '#ef4444' } },
+      { name: 'Minor Overdue (0-25%)', type: 'bar', stack: 'total', data: amberData, itemStyle: { color: '#f59e0b' } },
       { name: 'On Track (<=0%)', type: 'bar', stack: 'total', data: greenData, itemStyle: { color: '#10b981' } }
     ]
   }
@@ -160,8 +166,8 @@ const renderScatterChart = () => {
                 itemStyle: {
                       color: (params) => {
                           const status = params.data.status
-                          if (status === 'Critical') return '#ef4444'
-                          if (status === 'Warning') return '#f59e0b'
+                          if (status === 'Severe Overdue') return '#ef4444'
+                          if (status === 'Minor Overdue') return '#f59e0b'
                           return '#10b981'
                       },
                     shadowBlur: 5, shadowColor: 'rgba(0,0,0,0.3)',
@@ -205,7 +211,12 @@ const updateChart = () => {
 
 onMounted(() => {
     updateChart()
-    window.addEventListener('resize', () => chartInstance?.resize())
+    if (chartContainer.value) {
+        const resizeObserver = new ResizeObserver(() => {
+            chartInstance?.resize()
+        })
+        resizeObserver.observe(chartContainer.value)
+    }
 })
 
 watch([lineId, activeTab], () => {
@@ -220,8 +231,8 @@ const navigateToAsset = (row) => {
 }
 
 const getStatusType = (status) => {
-    if (status === 'Critical') return 'danger'
-    if (status === 'Warning') return 'warning'
+    if (status === 'Severe Overdue') return 'danger'
+    if (status === 'Minor Overdue') return 'warning'
     return 'success'
 }
 </script>
@@ -259,9 +270,9 @@ const getStatusType = (status) => {
                       <el-option label="High" value="High" />
                       <el-option label="Normal" value="Normal" />
                  </el-select>
-                 <el-select v-model="filterStatus" placeholder="Status" clearable size="small" style="width: 110px">
-                      <el-option label="Critical" value="Critical" />
-                      <el-option label="Warning" value="Warning" />
+                 <el-select v-model="filterStatus" placeholder="Status" clearable size="small" style="width: 150px">
+                      <el-option label="Severe Overdue" value="Severe Overdue" />
+                      <el-option label="Minor Overdue" value="Minor Overdue" />
                       <el-option label="On Track" value="On Track" />
                  </el-select>
                  <el-select v-model="filterValidation" placeholder="Val." clearable size="small" style="width: 90px">
@@ -271,7 +282,7 @@ const getStatusType = (status) => {
             </div>
             
             <div class="table-wrapper">
-                <AssetListTable :assets="filteredAssets" @row-click="navigateToAsset" />
+                <AssetListTable :assets="filteredAssets" @row-click="navigateToAsset" @selection-change="handleSelectionChange" />
             </div>
         </div>
 
@@ -315,19 +326,23 @@ const getStatusType = (status) => {
 
 .left-pane {
     flex: 1; /* Equal 50/50 split or close to it, effectively making table larger than 40% */
+    width: 50%; /* Explicit width helps flex shrink calculation */
     background: #fff;
     border-radius: 8px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     padding: 16px;
+    min-width: 0; /* Prevent flex overflow */
 }
 
 .right-pane {
     flex: 1;
+    width: 50%; /* Explicit width helps flex shrink calculation */
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-width: 0; /* Prevent flex overflow */
 }
 
 .filters-row {
@@ -355,6 +370,7 @@ const getStatusType = (status) => {
     padding: 16px;
     position: relative;
     overflow: hidden;
+    min-width: 0; /* Prevent flex overflow */
     /* Ensure internal text is readable on dark bg */
     color: #e0e1dd;
 }
@@ -396,5 +412,20 @@ const getStatusType = (status) => {
 .asset-name-cell .id {
     font-size: 0.75rem;
     color: #999;
+}
+
+@media (max-width: 1024px) {
+    .split-layout {
+        flex-direction: column;
+        overflow: auto; /* Allow scrolling when stacked */
+    }
+    .left-pane, .right-pane {
+        width: 100%;
+        min-height: 500px; /* Ensure height when stacked */
+        flex: none; /* Disable flex grow/shrink logic when stacked */
+    }
+    .page-container {
+        overflow: auto; /* Allow page scrolling */
+    }
 }
 </style>

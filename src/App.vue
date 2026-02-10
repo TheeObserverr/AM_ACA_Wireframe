@@ -1,10 +1,13 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, provide } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, Menu, House, List, DataLine, Setting, Document } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const showNav = ref(false)
+
+const globalDate = ref(new Date('2026-02-01')) // Default to Feb 2026
+provide('globalDate', globalDate)
 
 const navigateTo = (name) => {
     router.push({ name })
@@ -31,7 +34,19 @@ const navigateTo = (name) => {
         <el-button v-if="$route.path !== '/'" link @click="router.go(-1)">
           <el-icon><ArrowLeft /></el-icon> Back
         </el-button>
-        <div class="date-badge">DATE: 20 JAN 2026</div>
+        
+        <!-- Date Selector Pill -->
+        <div class="date-selector-pill">
+             <div class="pill-icon"><el-icon><List /></el-icon></div>
+             <el-date-picker 
+                  v-model="globalDate" 
+                  type="month" 
+                  format="MMM YYYY"
+                  :clearable="false"
+                  class="pill-picker"
+                  popper-class="dark-picker"
+              />
+        </div>
       </div>
     </header>
 
@@ -56,7 +71,6 @@ const navigateTo = (name) => {
                     <el-icon><House /></el-icon>
                     <span>Dashboard</span>
                 </div>
-                <!-- Assuming first line is usually default or we can link a placeholder -->
                  <div class="nav-item" @click="navigateTo('LineDetail', { id: 'ewl' })">
                     <el-icon><DataLine /></el-icon>
                     <span>Line Details (EWL)</span>
@@ -145,15 +159,39 @@ const navigateTo = (name) => {
   gap: 20px;
 }
 
-.date-badge {
-  background: #003a8c;
-  padding: 4px 12px;
-  border-radius: 4px;
-  color: #fff;
-  font-weight: bold;
-  font-size: 0.9rem;
-  box-shadow: 0 0 5px #003a8c;
+/* Date Selector Pill (Ported Styles) */
+.date-selector-pill {
+    background-color: #0f172a;
+    border: 1px solid #3b82f6;
+    border-radius: 999px;
+    padding: 4px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
 }
+.pill-icon {
+    color: #3b82f6;
+    display: flex;
+    align-items: center;
+}
+:deep(.pill-picker .el-input__wrapper) {
+    background-color: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+:deep(.pill-picker .el-input__prefix) { display: none; }
+:deep(.pill-picker .el-input__inner) {
+    color: #3b82f6 !important;
+    font-weight: 600;
+    font-size: 0.9rem;
+    text-align: center;
+    width: 80px;
+    cursor: pointer;
+    border: none;
+    height: 100%;
+}
+
 
 .main-content {
   flex: 1;

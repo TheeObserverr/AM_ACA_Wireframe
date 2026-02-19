@@ -9,11 +9,20 @@ const lineStats = computed(() => {
   
   LINES.forEach(line => {
     const assets = MOCK_ASSETS.filter(a => a.lineId === line.id)
+    const total = assets.length
+    const red = assets.filter(a => a.status === 'Severe Overdue').length
+    const green = assets.filter(a => a.status === 'On Track').length
+    
+    // Calculate Percentages
+    const redPct = total > 0 ? Math.round((red / total) * 100) : 0
+    const greenPct = total > 0 ? Math.round((green / total) * 100) : 0
+
     stats[line.id] = {
-      total: assets.length,
-      red: assets.filter(a => a.status === 'Severe Overdue').length,
-      amber: assets.filter(a => a.status === 'Minor Overdue').length,
-      green: assets.filter(a => a.status === 'On Track').length
+      total: total,
+      red: red,
+      green: green,
+      redPct: redPct,
+      greenPct: greenPct
     }
   })
   
@@ -26,9 +35,8 @@ const lineStats = computed(() => {
     <div class="dashboard-header">
       <h2>Asset Condition Overview</h2>
       <div class="legend">
-        <div class="legend-item"><span class="dot red"></span> Severe Overdue</div>
-        <div class="legend-item"><span class="dot amber"></span> Minor Overdue</div>
-        <div class="legend-item"><span class="dot green"></span> On Track</div>
+        <div class="legend-item"><span class="dot red"></span> Severe Overdue (Count)</div>
+        <div class="legend-item"><span class="dot green"></span> On Track (Count)</div>
       </div>
     </div>
     
@@ -81,7 +89,6 @@ const lineStats = computed(() => {
   border-radius: 50%;
 }
 .dot.red { background: var(--danger-color); }
-.dot.amber { background: var(--warning-color); }
 .dot.green { background: var(--success-color); }
 
 .lines-grid {

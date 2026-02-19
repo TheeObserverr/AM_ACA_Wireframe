@@ -50,6 +50,8 @@ const getScoreStyle = (score, baseline) => {
         :row-class-name="'asset-row'"
         @row-click="handleRowClick"
         @selection-change="handleSelectionChange"
+        @cell-mouse-enter="(row) => $emit('row-hover', row)"
+        @cell-mouse-leave="() => $emit('row-hover', null)"
     >
         <el-table-column type="selection" width="40" />
         <el-table-column label="" width="40">
@@ -57,13 +59,17 @@ const getScoreStyle = (score, baseline) => {
             <el-icon><VideoPlay /></el-icon>
         </template>
         </el-table-column>
-        <el-table-column prop="name" label="Asset" sortable min-width="140">
+        <el-table-column prop="name" label="Asset ID" sortable min-width="180" show-overflow-tooltip>
             <template #default="scope">
                 <div class="asset-name-cell">
-                    <span class="name">{{ scope.row.name }}</span>
                     <span class="id">{{ scope.row.id }}</span>
+                    <span class="name">{{ scope.row.name }}</span>
                 </div>
             </template>
+        </el-table-column>
+        <el-table-column prop="location" label="Location" width="90" align="center">
+            <!-- Mock Location -->
+            <template #default>GBD</template>
         </el-table-column>
         <el-table-column prop="systemId" label="System" width="100" show-overflow-tooltip>
              <template #default="scope">
@@ -72,55 +78,62 @@ const getScoreStyle = (score, baseline) => {
         </el-table-column>
         <el-table-column prop="subSystem" label="SubSys" width="90" show-overflow-tooltip />
         <el-table-column prop="commissionDate" label="Comm. Date" width="100" sortable />
-        <el-table-column label="Useful Life" width="80">
-            <template #default="scope">{{ scope.row.usefulLife }} Years</template>
+        <el-table-column label="Life" width="60" align="center">
+            <template #default="scope">{{ scope.row.usefulLife }}</template>
         </el-table-column>
-        <el-table-column prop="baseline" label="Base" width="60" align="center" />
-        <el-table-column prop="criticality" label="Crit" width="60">
+        <el-table-column prop="criticality" label="Crit" width="60" align="center">
                 <template #default="scope">
                     <span :style="{ color: scope.row.criticality === 'High' ? 'red' : 'inherit', fontWeight: scope.row.criticality === 'High' ? 'bold' : 'normal' }">
                         {{ scope.row.criticality ? scope.row.criticality.charAt(0) : '' }}
                     </span>
                 </template>
         </el-table-column>
-        <!-- For FCA, PCA, RRA, ACA: Highlight RED if Value > Baseline -->
-        <el-table-column prop="fcaScore" label="FCA" sortable width="55">
+        
+        <!-- Score Columns: Score / Base -->
+        <el-table-column label="FCA" width="70" align="center">
             <template #default="scope">
-                <span :style="getScoreStyle(scope.row.fcaScore, scope.row.fcaBaseline)">{{ scope.row.fcaScore }}</span>
+                <div class="score-cell">
+                    <span :style="getScoreStyle(scope.row.fcaScore, scope.row.fcaBaseline)">{{ scope.row.fcaScore }}</span>
+                    <span class="base-text">/ {{ scope.row.fcaBaseline }}</span>
+                </div>
             </template>
         </el-table-column>
-        <el-table-column prop="pcaScore" label="PCA" sortable width="55">
-            <template #default="scope">
-                <span :style="getScoreStyle(scope.row.pcaScore, scope.row.pcaBaseline)">{{ scope.row.pcaScore }}</span>
+        <el-table-column label="PCA" width="70" align="center">
+             <template #default="scope">
+                <div class="score-cell">
+                    <span :style="getScoreStyle(scope.row.pcaScore, scope.row.pcaBaseline)">{{ scope.row.pcaScore }}</span>
+                    <span class="base-text">/ {{ scope.row.pcaBaseline }}</span>
+                </div>
             </template>
         </el-table-column>
-        <el-table-column prop="rraScore" label="RRA" sortable width="55">
-            <template #default="scope">
-                <span :style="getScoreStyle(scope.row.rraScore, scope.row.rraBaseline)">{{ scope.row.rraScore }}</span>
+        <el-table-column label="RRA" width="70" align="center">
+             <template #default="scope">
+                <div class="score-cell">
+                    <span :style="getScoreStyle(scope.row.rraScore, scope.row.rraBaseline)">{{ scope.row.rraScore }}</span>
+                    <span class="base-text">/ {{ scope.row.rraBaseline }}</span>
+                </div>
             </template>
         </el-table-column>
-        <el-table-column prop="acaScore" label="ACA" sortable width="70">
-            <template #default="scope">
-                <span :style="getScoreStyle(scope.row.acaScore, scope.row.baseline)">
-                    <strong>{{ scope.row.acaScore }}</strong>
-                </span>
-            </template>
-        </el-table-column>
-        <el-table-column prop="passFail" label="Val." width="70" sortable align="center">
+
+        <el-table-column prop="passFail" label="ACA Result" width="100" sortable align="center">
             <template #default="scope">
                 <span :style="{ color: getPassFailColor(scope.row.passFail), fontWeight: 'bold' }">
                     {{ scope.row.passFail }}
                 </span>
             </template>
         </el-table-column>
-        <el-table-column prop="status" label="Stat" sortable width="130">
-            <template #default="scope">
-                <el-tag :type="getStatusType(scope.row.status)" effect="dark" size="small">
-                    {{ scope.row.status }}
-                </el-tag>
+
+        <el-table-column label="Defect Status" width="110" align="center">
+             <template #default="scope">
+                <span :style="{ color: scope.row.rectificationStatus === 'Fail' ? '#ef4444' : '#10b981', fontWeight: 'bold' }">
+                    {{ scope.row.rectificationStatus }}
+                </span>
             </template>
         </el-table-column>
-        <el-table-column prop="reviewStatus" label="Review" width="90">
+        
+        <el-table-column prop="rectificationDate" label="Rect. Date" width="100" align="center" />
+
+        <el-table-column prop="reviewStatus" label="Review" width="90" align="center">
             <template #default="scope">
                 <el-tag v-if="scope.row.reviewStatus" :type="scope.row.reviewStatus === 'Pending' ? 'warning' : 'success'" size="small" variant="light" effect="plain" style="border: none; font-weight: 500;">
                     {{ scope.row.reviewStatus === 'Pending' ? 'Pending' : 'Done' }}
@@ -146,5 +159,15 @@ const getScoreStyle = (score, baseline) => {
 .asset-name-cell .id {
     font-size: 0.75rem;
     color: #999;
+}
+.score-cell {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 2px;
+}
+.base-text {
+    font-size: 0.75rem;
+    color: #94a3b8;
 }
 </style>

@@ -34,17 +34,19 @@ const cardColor = computed(() => {
     
     <div class="card-body">
       <div class="main-stat">
-        <span class="stat-number red-text">{{ stats.red }}</span>
+        <div class="stat-group center-group">
+            <span class="stat-number red-text">{{ stats.red }}</span>
+            <span class="stat-value grey-text" style="font-size: 1.2rem; align-self: center;">({{ stats.redPct }}%)</span>
+        </div>
       </div>
       
       <div class="sub-stats">
         <div class="stat-item">
-          <span class="stat-label">Amber</span>
-          <span class="stat-value amber-text">{{ stats.amber }}</span>
-        </div>
-        <div class="stat-item">
           <span class="stat-label">Green</span>
-          <span class="stat-value green-text">{{ stats.green }}</span>
+          <div class="stat-group">
+             <span class="stat-value green-text">{{ stats.green }}</span>
+             <span class="stat-value grey-text">({{ stats.greenPct }}%)</span>
+          </div>
         </div>
         <div class="stat-item">
           <span class="stat-label">Total</span>
@@ -102,6 +104,12 @@ const cardColor = computed(() => {
   line-height: 1;
 }
 
+.pct-symbol {
+  font-size: 2rem;
+  vertical-align: super;
+  margin-left: 4px;
+}
+
 .sub-stats {
   display: flex;
   justify-content: space-between;
@@ -125,5 +133,21 @@ const cardColor = computed(() => {
 .stat-value {
   font-size: 1.1rem;
   font-weight: bold;
+}
+.stat-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.center-group {
+    justify-content: center;
+    align-items: center;
+}
+
+.grey-text {
+  color: #64748b;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 </style>

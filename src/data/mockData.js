@@ -51,30 +51,22 @@ const generateAssets = () => {
         // Generate Baseline: Float 1 to 5
         let baseline = (Math.random() * 4 + 1).toFixed(2)
         
-        // Generate Actual Score with Realistic Distribution (Restored Logic)
+        // Generate Actual Score with Realistic Distribution (90% Pass Rate)
         const rand = Math.random()
         let actual
         
-        if (rand < 0.75) {
-            // Case A: 75% match Baseline (+/- 0.5) - Normal
-            let offset = (Math.random() * 1.0) - 0.5 
-            actual = Math.max(0.1, Math.min(10, parseFloat(baseline) + offset)).toFixed(2)
-        } else if (rand < 0.85) {
-            // Case B: 10% High Actual (Bad), Low Baseline (Good) -> Unexpected Degradation
-            // Baseline 1-5 is already true, but let's regenerate for specific scenario
-            baseline = (Math.random() * 2 + 1).toFixed(2) // 1-3 (Low end of 1-5)
-            actual = (Math.random() * 2.5 + 7.0).toFixed(2) // 7-9.5 (High Actual)
-        } else if (rand < 0.90) {
-            // Case C: 5% High Actual (Bad), High Baseline (Bad) -> End of Life
-            // "High Baseline" adjusted to upper end of 1-5 range
-            baseline = (Math.random() * 1.5 + 3.5).toFixed(2) // 3.5 - 5.0
-            actual = Math.max(0.1, Math.min(10, parseFloat(baseline) + ((Math.random() * 1) - 0.5) + 4)).toFixed(2) // Force fail
+        if (rand < 0.90) {
+            // Case A: 90% Pass (Actual <= Baseline)
+            // Ensure Actual is strictly less than or equal to Baseline
+            // Baseline 1-5. Actual should be somewhat close.
+            // Let's make Actual = Baseline - (0.1 to 1.0)
+            actual = Math.max(0.1, parseFloat(baseline) - (Math.random() * 0.9)).toFixed(2)
         } else {
-             // Case D: 10% Low Actual (Good), High Baseline (Bad) -> Performing better than expected
-             // "High Baseline" adjusted to upper end of 1-5 range
-            baseline = (Math.random() * 1.5 + 3.5).toFixed(2) // 3.5 - 5.0
-            // Generate very low actual score (0.5 - 2.5) indicating excellent condition
-            actual = (Math.random() * 2.0 + 1).toFixed(2) 
+             // Case B: 10% Fail (High Actual or Component Fail)
+             // Let's just make Actual > Baseline for simplicity in most cases, 
+             // or high component scores later.
+             // Actual = Baseline + (0.1 to 2.0)
+             actual = Math.min(10, parseFloat(baseline) + (Math.random() * 2.0) + 0.1).toFixed(2)
         }
 
         const baseVal = Number(baseline)
@@ -86,28 +78,56 @@ const generateAssets = () => {
         
         const targetACA = actualVal
         
-        // Generate FCA and PCA within +/- 1.0 of target, clamped 1-10
-        let fca = targetACA + (Math.random() * 2 - 1)
-        fca = Math.max(1, Math.min(10, fca))
+        // Generate FCA and PCA within small range of target
+        // If we want to ensure Pass/Fail consistency with ACA, we need to be careful.
+        // If rand < 0.90 (Pass), components should also be <= Baselines.
+        // If rand >= 0.90 (Fail), likely some > Baselines.
+
+        let fca, pca, rra
         
-        let pca = targetACA + (Math.random() * 2 - 1)
-        pca = Math.max(1, Math.min(10, pca))
-        
-        // Solve for RRA: 0.30 * RRA = ACA - 0.35*FCA - 0.35*PCA
-        // RRA = (ACA - 0.35*(FCA+PCA)) / 0.30
-        let rra = (targetACA - 0.35 * (fca + pca)) / 0.30
-        
-        // Clamp RRA and re-calculate final ACA from clamped values
-        rra = Math.max(1, Math.min(10, rra))
-        
-        // Recalculate Final ACA from components (Weighted Sum)
-        const finalACA = (0.35 * fca) + (0.35 * pca) + (0.30 * rra)
+        // Generate Baselines for Components (Range 1.0 - 5.0)
+        const fcaBaseline = Number((Math.random() * 4 + 1).toFixed(1))
+        const pcaBaseline = Number((Math.random() * 4 + 1).toFixed(1))
+        const rraBaseline = Number((Math.random() * 4 + 1).toFixed(1))
+
+        if (rand < 0.90) {
+             // Enforce Pass: Component Scores <= Component Baselinese
+             // Also try to keep close to targetACA if possible, but Pass constraint is higher priority for "90% pass"
+             // Let's just generate components < their baselines.
+             fca = Math.max(1, fcaBaseline - Math.random())
+             pca = Math.max(1, pcaBaseline - Math.random())
+             // RRA solved might break constraint. Let's just generate RRA too?
+             // But we need to match ACA... 
+             // Actually user cares about individual components in scatter plot.
+             // "ACA" is less critical for the scatter plot points themselves?
+             // Wait, the scatter plot shows "Actual Score". Is that ACA? Or the component score?
+             // The PREVIOUS implementation plotted FCA vs FcaBase, PCA vs PcaBase etc.
+             // So we just need to ensure THOSE pairs are Good.
+             rra = Math.max(1, rraBaseline - Math.random())
+             
+             // Update 'actual' to match these components?
+             // const calculatedACA = (0.35 * fca) + (0.35 * pca) + (0.30 * rra).toFixed(2)
+             // actual = calculatedACA
+             // But we set logic based on 'actual' earlier.
+             // Let's just ignore the strict ACA formula for mock data simplicity if needed, 
+             // OR recalculate ACA.
+             const recalcACA = (0.35 * fca) + (0.35 * pca) + (0.30 * rra)
+             actual = recalcACA.toFixed(2)
+        } else {
+             // Enforce Fail: At least one component > Baseline OR ACA > Baseline
+             // Let's make average higher.
+             fca = fcaBaseline + (Math.random() * 1.5)
+             pca = pcaBaseline + (Math.random() * 1.5)
+             rra = rraBaseline + (Math.random() * 1.5)
+             const recalcACA = (0.35 * fca) + (0.35 * pca) + (0.30 * rra)
+             actual = recalcACA.toFixed(2)
+        }
         
         // Format strings
         const fcaStr = fca.toFixed(1)
         const pcaStr = pca.toFixed(1)
         const rraStr = rra.toFixed(1)
-        const acaStr = finalACA.toFixed(2)
+        const acaStr = actual
         
         // Deviation Calculation
         // Deviation = (Actual - Baseline) / Baseline * 100
@@ -115,16 +135,25 @@ const generateAssets = () => {
         // And "Actual Score > Base line score = Fail"
         
         const finalActualVal = Number(acaStr)
-        const deviationPct = ((finalActualVal - baseVal) / baseVal) * 100
-        
-        let status = 'On Track'
-        if (deviationPct > 25) status = 'Severe Overdue' // Critical
-        else if (deviationPct > 0) status = 'Minor Overdue' // Warning
-        else status = 'On Track' // <= 0%
         
         // Pass/Fail Logic
-        // Actual > Baseline = Fail
-        const passFail = finalActualVal > baseVal ? 'Fail' : 'Pass'
+        // Requirement: If any component score > baseline, flag as Failed.
+        const isComponentFail = (Number(fcaStr) > fcaBaseline) || (Number(pcaStr) > pcaBaseline) || (Number(rraStr) > rraBaseline)
+        const isAcaFail = Number(actual) > baseVal
+        
+        const passFail = (isComponentFail || isAcaFail) ? 'Fail' : 'Pass'
+
+        // Strict Binary Status based on Pass/Fail
+        let status = 'On Track'
+        if (passFail === 'Fail') {
+            status = 'Severe Overdue'
+        } else {
+            status = 'On Track'
+        }
+
+        const reviewStatus = (status === 'Severe Overdue') 
+            ? (Math.random() > 0.5 ? 'Pending' : 'Complete') 
+            : null
 
         const subSystem = system.subs[Math.floor(Math.random() * system.subs.length)]
 
@@ -141,17 +170,18 @@ const generateAssets = () => {
           baseline: baseVal,
           status: status,
           passFail: passFail,
-          reviewStatus: (status === 'Severe Overdue' || status === 'Minor Overdue') 
-            ? (Math.random() > 0.5 ? 'Pending' : 'Complete') 
-            : null,
+          reviewStatus: reviewStatus,
           criticality: Math.random() > 0.7 ? 'High' : 'Normal',
           fcaScore: fcaStr,
           pcaScore: pcaStr,
           rraScore: rraStr,
-          fcaBaseline: Math.floor(Math.random() * 3) + 3,
-          pcaBaseline: Math.floor(Math.random() * 3) + 3,
-          rraBaseline: Math.floor(Math.random() * 3) + 3,
-          auditInterval: Math.random() > 0.5 ? 3 : 5
+          fcaBaseline: fcaBaseline,
+          pcaBaseline: pcaBaseline,
+          rraBaseline: rraBaseline,
+          auditInterval: Math.random() > 0.5 ? 3 : 5,
+          location: 'GBD',
+          rectificationStatus: Math.random() > 0.8 ? 'Fail' : 'Pass',
+          rectificationDate: Math.random() > 0.7 ? `1/${Math.floor(Math.random()*28)+1}/2026` : '-'
         })
         idCounter++
       }

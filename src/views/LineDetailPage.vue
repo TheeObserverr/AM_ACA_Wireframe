@@ -23,7 +23,7 @@ const handleLineChange = (val) => {
 const assets = computed(() => getAssetsByLine(lineId.value))
 
 // Tabs
-const activeTab = ref('fca') // fca, pca, rra, all
+const activeTab = ref('line') // line, fca, pca, rra, all
 
 // Filters
 const filterSystem = ref('')
@@ -60,9 +60,54 @@ const navigateToAsset = (row) => {
     router.push({ name: 'AssetDetail', params: { id: row.id } })
 }
 
+const systemStackData = computed(() => {
+  return SYSTEMS.map(sys => {
+    const sysAssets = filteredAssets.value.filter(a => a.systemId === sys.id)
+    if (sysAssets.length === 0) return null 
+    
+    return {
+      name: sys.name,
+      failCount: sysAssets.filter(a => a.passFail === 'Fail').length,
+      passCount: sysAssets.filter(a => a.passFail === 'Pass').length
+    }
+  }).filter(Boolean) // Remove systems with no assets
+})
+
 // Chart Logic
 const renderChart = () => {
     if (!chartInstance) return
+
+    chartInstance.clear()
+
+    if (activeTab.value === 'line') {
+        const categories = systemStackData.value.map(s => s.name)
+        const failData = systemStackData.value.map(s => s.failCount)
+        const passData = systemStackData.value.map(s => s.passCount)
+
+        const option = {
+            backgroundColor: 'transparent',
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            legend: { textStyle: { color: '#e0e1dd' }, bottom: 0 },
+            grid: { left: '3%', right: '4%', bottom: '10%', containLabel: true },
+            xAxis: { 
+                type: 'value', 
+                axisLabel: { color: '#778da9' }, 
+                splitLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } } 
+            },
+            yAxis: { 
+                type: 'category', 
+                data: categories, 
+                axisLabel: { color: '#e0e1dd' } 
+            },
+            series: [
+                { name: 'Fail', type: 'bar', stack: 'total', data: failData, itemStyle: { color: '#ef4444' } },
+                { name: 'Pass', type: 'bar', stack: 'total', data: passData, itemStyle: { color: '#10b981' } }
+            ]
+        }
+        chartInstance.setOption(option, true)
+        chartInstance.off('click')
+        return
+    }
 
     const seriesList = []
     
@@ -254,6 +299,7 @@ onMounted(() => {
              <!-- Controls Header inside Right Pane -->
              <div class="controls-header">
                 <el-radio-group v-model="activeTab" size="default">
+                    <el-radio-button label="line">Line System</el-radio-button>
                     <el-radio-button label="all">All</el-radio-button>
                     <el-radio-button label="fca">FCA</el-radio-button>
                     <el-radio-button label="pca">PCA</el-radio-button>

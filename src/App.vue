@@ -1,7 +1,7 @@
 <script setup>
 import { ref, provide } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, Menu, House, List, DataLine, Setting, Document } from '@element-plus/icons-vue'
+import { ArrowLeft, Menu, House, List, DataLine, Setting } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const showNav = ref(false)
@@ -67,21 +67,17 @@ const navigateTo = (name) => {
                 <h2>MENU</h2>
             </div>
             <div class="nav-links">
-                <div class="nav-item" @click="navigateTo('Landing')">
+                <div class="nav-item" @click="navigateTo('Map')">
                     <el-icon><House /></el-icon>
-                    <span>Dashboard</span>
+                    <span>MRT Map</span>
                 </div>
-                 <div class="nav-item" @click="navigateTo('LineDetail', { id: 'ewl' })">
+                <div class="nav-item" @click="navigateTo('Landing')">
                     <el-icon><DataLine /></el-icon>
-                    <span>Line Details (EWL)</span>
+                    <span>Line Overview</span>
                 </div>
                 <div class="nav-item" @click="navigateTo('InstructionList')">
                     <el-icon><List /></el-icon>
                     <span>SBST Instructions</span>
-                </div>
-                 <div class="nav-item" @click="navigateTo('WorkOrder')">
-                    <el-icon><Document /></el-icon>
-                    <span>Work Orders</span>
                 </div>
                  <div class="nav-item disabled">
                     <el-icon><Setting /></el-icon>
@@ -195,8 +191,9 @@ const navigateTo = (name) => {
 
 .main-content {
   flex: 1;
-  overflow-y: auto;
+  overflow: hidden;
   position: relative;
+  min-height: 0;
 }
 
 /* Nav Drawer Styles */

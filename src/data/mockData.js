@@ -30,6 +30,12 @@ export const STATUS_COLORS = {
   GREEN: '#52C41A'
 }
 
+// IA systems: infrastructure assets — Physical (PCA, 60%) + Defect Score (40%)
+// OA systems: operational assets   — Physical (PCA, 35%) + Functional (FCA, 35%) + Reliability (RRA, 30%)
+const IA_SYSTEM_IDS = new Set(['track'])
+const IA_WEIGHTS = { pca: 0.60, defect: 0.40 }
+const OA_WEIGHTS = { pca: 0.35, fca: 0.35, rra: 0.30 }
+
 // Generate Mock Assets
 const generateAssets = () => {
   const assets = []
@@ -47,6 +53,9 @@ const generateAssets = () => {
         // Constrained Useful Life
         const usefulLifeOptions = [10, 15, 20, 25, 30, 99]
         const usefulLife = usefulLifeOptions[Math.floor(Math.random() * usefulLifeOptions.length)]
+
+        // Determine asset type early so baselines can use it
+        const assetType = IA_SYSTEM_IDS.has(system.id) ? 'IA' : 'OA'
 
         // Generate Baseline: Float 1 to 5
         let baseline = (Math.random() * 4 + 1).toFixed(2)
@@ -83,65 +92,51 @@ const generateAssets = () => {
         // If rand < 0.90 (Pass), components should also be <= Baselines.
         // If rand >= 0.90 (Fail), likely some > Baselines.
 
-        let fca, pca, rra
-        
-        // Generate Baselines for Components (Range 1.0 - 5.0)
-        const fcaBaseline = Number((Math.random() * 4 + 1).toFixed(1))
-        const pcaBaseline = Number((Math.random() * 4 + 1).toFixed(1))
-        const rraBaseline = Number((Math.random() * 4 + 1).toFixed(1))
+        let fca, pca, rra, defect
+
+        // Baselines — IA always 4; OA random 1–5
+        const fcaBaseline    = Number((Math.random() * 4 + 1).toFixed(1))
+        const pcaBaseline    = assetType === 'IA' ? 4 : Number((Math.random() * 4 + 1).toFixed(1))
+        const rraBaseline    = assetType === 'IA' ? 4 : Number((Math.random() * 4 + 1).toFixed(1))
+        const defectBaseline = assetType === 'IA' ? 4 : null
 
         if (rand < 0.90) {
-             // Enforce Pass: Component Scores <= Component Baselinese
-             // Also try to keep close to targetACA if possible, but Pass constraint is higher priority for "90% pass"
-             // Let's just generate components < their baselines.
-             fca = Math.max(1, fcaBaseline - Math.random())
-             pca = Math.max(1, pcaBaseline - Math.random())
-             // RRA solved might break constraint. Let's just generate RRA too?
-             // But we need to match ACA... 
-             // Actually user cares about individual components in scatter plot.
-             // "ACA" is less critical for the scatter plot points themselves?
-             // Wait, the scatter plot shows "Actual Score". Is that ACA? Or the component score?
-             // The PREVIOUS implementation plotted FCA vs FcaBase, PCA vs PcaBase etc.
-             // So we just need to ensure THOSE pairs are Good.
-             rra = Math.max(1, rraBaseline - Math.random())
-             
-             // Update 'actual' to match these components?
-             // const calculatedACA = (0.35 * fca) + (0.35 * pca) + (0.30 * rra).toFixed(2)
-             // actual = calculatedACA
-             // But we set logic based on 'actual' earlier.
-             // Let's just ignore the strict ACA formula for mock data simplicity if needed, 
-             // OR recalculate ACA.
-             const recalcACA = (0.35 * fca) + (0.35 * pca) + (0.30 * rra)
-             actual = recalcACA.toFixed(2)
+          // Pass: component scores ≤ their baselines
+          pca    = Math.max(0.1, pcaBaseline - Math.random() * 0.9)
+          fca    = Math.max(0.1, fcaBaseline - Math.random() * 0.9)
+          rra    = Math.max(0.1, rraBaseline - Math.random() * 0.9)
+          defect = assetType === 'IA' ? Math.max(0.1, 4 - Math.random() * 0.9) : null
         } else {
-             // Enforce Fail: At least one component > Baseline OR ACA > Baseline
-             // Let's make average higher.
-             fca = fcaBaseline + (Math.random() * 1.5)
-             pca = pcaBaseline + (Math.random() * 1.5)
-             rra = rraBaseline + (Math.random() * 1.5)
-             const recalcACA = (0.35 * fca) + (0.35 * pca) + (0.30 * rra)
-             actual = recalcACA.toFixed(2)
+          // Fail: push at least the primary scores above baseline
+          pca    = pcaBaseline + Math.random() * 1.5
+          fca    = fcaBaseline + Math.random() * 1.5
+          rra    = rraBaseline + Math.random() * 1.5
+          defect = assetType === 'IA' ? 4 + Math.random() * 1.5 : null
         }
-        
-        // Format strings
-        const fcaStr = fca.toFixed(1)
-        const pcaStr = pca.toFixed(1)
-        const rraStr = rra.toFixed(1)
-        const acaStr = actual
-        
-        // Deviation Calculation
-        // Deviation = (Actual - Baseline) / Baseline * 100
-        // User logic: Critical > 25%, Warning 0-25%, On Track <= 0%
-        // And "Actual Score > Base line score = Fail"
-        
-        const finalActualVal = Number(acaStr)
-        
-        // Pass/Fail Logic
-        // Requirement: If any component score > baseline, flag as Failed.
-        const isComponentFail = (Number(fcaStr) > fcaBaseline) || (Number(pcaStr) > pcaBaseline) || (Number(rraStr) > rraBaseline)
-        const isAcaFail = Number(actual) > baseVal
-        
-        const passFail = (isComponentFail || isAcaFail) ? 'Fail' : 'Pass'
+
+        const fcaStr    = fca.toFixed(1)
+        const pcaStr    = pca.toFixed(1)
+        const rraStr    = rra.toFixed(1)
+        const defectStr = defect !== null ? defect.toFixed(1) : null
+
+        // Overall scores with type-specific weightage
+        // IA:  Overall = 0.60 * PCA + 0.40 * Defect  (baseline always 4.0)
+        // OA:  Overall = 0.35 * PCA + 0.35 * FCA + 0.30 * RRA
+        const overallScore = assetType === 'IA'
+          ? (IA_WEIGHTS.pca * pca + IA_WEIGHTS.defect * defect).toFixed(2)
+          : (OA_WEIGHTS.pca * pca + OA_WEIGHTS.fca * fca + OA_WEIGHTS.rra * rra).toFixed(2)
+        const overallBaseline = assetType === 'IA'
+          ? 4.0   // 0.60*4 + 0.40*4
+          : Number((OA_WEIGHTS.pca * pcaBaseline + OA_WEIGHTS.fca * fcaBaseline + OA_WEIGHTS.rra * rraBaseline).toFixed(2))
+
+        const acaStr = overallScore
+
+        // Pass/Fail: IA uses pca + defect; OA uses all three components
+        const isComponentFail = assetType === 'IA'
+          ? (Number(pcaStr) > pcaBaseline) || (defect !== null && defect > defectBaseline)
+          : (Number(fcaStr) > fcaBaseline) || (Number(pcaStr) > pcaBaseline) || (Number(rraStr) > rraBaseline)
+        const finalActualVal = Number(overallScore)
+        const passFail = (isComponentFail || finalActualVal > overallBaseline) ? 'Fail' : 'Pass'
 
         // Strict Binary Status based on Pass/Fail
         let status = 'On Track'
@@ -163,21 +158,27 @@ const generateAssets = () => {
           lineId: line.id,
           systemId: system.id,
           subSystem: subSystem,
+          assetType,
           commissionDate: `1/1/${commissionedYear}`,
           age: age,
           usefulLife: usefulLife,
           acaScore: finalActualVal,
           baseline: baseVal,
+          overallScore,
+          overallBaseline,
           status: status,
           passFail: passFail,
           reviewStatus: reviewStatus,
           criticality: Math.random() > 0.7 ? 'High' : 'Normal',
-          fcaScore: fcaStr,
-          pcaScore: pcaStr,
-          rraScore: rraStr,
-          fcaBaseline: fcaBaseline,
-          pcaBaseline: pcaBaseline,
-          rraBaseline: rraBaseline,
+          // OA: PCA + FCA + RRA;  IA: PCA + Defect (no FCA/RRA in UI)
+          pcaScore:       pcaStr,
+          pcaBaseline:    pcaBaseline,
+          fcaScore:       assetType === 'IA' ? null : fcaStr,
+          fcaBaseline:    assetType === 'IA' ? null : fcaBaseline,
+          rraScore:       assetType === 'IA' ? null : rraStr,
+          rraBaseline:    assetType === 'IA' ? null : rraBaseline,
+          defectScore:    assetType === 'IA' ? defectStr : null,
+          defectBaseline: assetType === 'IA' ? defectBaseline : null,
           auditInterval: Math.random() > 0.5 ? 3 : 5,
           location: 'GBD',
           rectificationStatus: Math.random() > 0.8 ? 'Fail' : 'Pass',

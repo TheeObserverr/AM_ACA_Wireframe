@@ -57,16 +57,12 @@ const iaAssets  = computed(() => filteredAssets.value.filter(a => a.assetType ==
 
 // Column-level filter option helpers (derived from the current asset slice)
 const makeFilters = (arr, key) => [...new Set(arr.map(a => a[key]).filter(Boolean))].sort().map(v => ({ text: v, value: v }))
-const oaSubSysFilters    = computed(() => makeFilters(oaAssets.value, 'subSystem'))
-const oaCritFilters      = computed(() => makeFilters(oaAssets.value, 'criticality'))
-const oaStatusFilters    = computed(() => makeFilters(oaAssets.value, 'status'))
-const oaResultFilters    = computed(() => makeFilters(oaAssets.value, 'passFail'))
-const oaDefectFilters    = computed(() => makeFilters(oaAssets.value, 'rectificationStatus'))
-const iaSubSysFilters    = computed(() => makeFilters(iaAssets.value, 'subSystem'))
-const iaCritFilters      = computed(() => makeFilters(iaAssets.value, 'criticality'))
-const iaStatusFilters    = computed(() => makeFilters(iaAssets.value, 'status'))
-const iaResultFilters    = computed(() => makeFilters(iaAssets.value, 'passFail'))
-const iaDefectFilters    = computed(() => makeFilters(iaAssets.value, 'rectificationStatus'))
+const oaSubSysFilters = computed(() => makeFilters(oaAssets.value, 'subSystem'))
+const oaCritFilters   = computed(() => makeFilters(oaAssets.value, 'criticality'))
+const oaResultFilters = computed(() => makeFilters(oaAssets.value, 'passFail'))
+const iaSubSysFilters = computed(() => makeFilters(iaAssets.value, 'subSystem'))
+const iaCritFilters   = computed(() => makeFilters(iaAssets.value, 'criticality'))
+const iaResultFilters = computed(() => makeFilters(iaAssets.value, 'passFail'))
 const colFilter = (key) => (val, row) => row[key] === val
 
 // ── Right pane state ────────────────────────────────────────
@@ -367,6 +363,8 @@ const handleRowHover = row => {
 const cellClass = (score, baseline) =>
   score !== null && baseline !== null && Number(score) > Number(baseline) ? 'score-fail' : 'score-pass'
 
+const critColor = (c) => c === 'High' ? '#ef4444' : c === 'Medium' ? '#f59e0b' : '#10b981'
+
 // ── Score helpers ───────────────────────────────────────────
 const scoreClass      = (score, baseline) =>
   score !== null && Number(score) > Number(baseline) ? 'fail' : 'pass'
@@ -480,12 +478,15 @@ onUnmounted(() => { barChart?.dispose(); scatterChart?.dispose(); detailChart?.d
             @row-mouseenter="handleRowHover"
             @row-mouseleave="() => handleRowHover(null)"
           >
-            <!-- Always visible: identity + scores -->
+            <!-- Always visible: identity + scores + updated scores -->
             <el-table-column label="Asset" min-width="130" show-overflow-tooltip fixed="left">
               <template #default="{ row }">
                 <span class="asset-name-cell">{{ row.name }}</span>
                 <div class="asset-sub-cell">{{ row.id }}</div>
               </template>
+            </el-table-column>
+            <el-table-column label="System" width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.systemName }}</template>
             </el-table-column>
             <el-table-column label="SubSys" width="90" show-overflow-tooltip
               :filters="oaSubSysFilters" :filter-method="colFilter('subSystem')">
@@ -531,36 +532,44 @@ onUnmounted(() => { barChart?.dispose(); scatterChart?.dispose(); detailChart?.d
                 </el-tag>
               </template>
             </el-table-column>
+            <!-- Updated scores — shown for failed assets that have been reassessed -->
+            <el-table-column label="Phys. Upd." width="82" align="center">
+              <template #default="{ row }">
+                <span v-if="row.pcaUpdatedScore" class="sc score-pass updated-score">{{ row.pcaUpdatedScore }}</span>
+                <span v-else class="na-dash">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="Func. Upd." width="82" align="center">
+              <template #default="{ row }">
+                <span v-if="row.fcaUpdatedScore" class="sc score-pass updated-score">{{ row.fcaUpdatedScore }}</span>
+                <span v-else class="na-dash">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="Rel. Upd." width="78" align="center">
+              <template #default="{ row }">
+                <span v-if="row.rraUpdatedScore" class="sc score-pass updated-score">{{ row.rraUpdatedScore }}</span>
+                <span v-else class="na-dash">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="Overall Upd." width="90" align="center">
+              <template #default="{ row }">
+                <span v-if="row.overallUpdatedScore" class="sc score-pass updated-score overall">{{ row.overallUpdatedScore }}</span>
+                <span v-else class="na-dash">—</span>
+              </template>
+            </el-table-column>
 
             <!-- Detail columns: only shown when right pane is collapsed -->
-            <el-table-column v-if="!rightPaneOpen" label="Crit" width="56" align="center"
+            <el-table-column v-if="!rightPaneOpen" label="Crit." width="70" align="center"
               :filters="oaCritFilters" :filter-method="colFilter('criticality')">
               <template #default="{ row }">
-                <span :style="{ color: row.criticality === 'High' ? '#ef4444' : 'inherit', fontWeight: row.criticality === 'High' ? '700' : '400' }">
-                  {{ row.criticality?.charAt(0) }}
+                <span :style="{ color: critColor(row.criticality), fontWeight: 600, fontSize: '0.7rem' }">
+                  {{ row.criticality }}
                 </span>
               </template>
             </el-table-column>
             <el-table-column v-if="!rightPaneOpen" prop="commissionDate" label="Comm." width="88" sortable />
             <el-table-column v-if="!rightPaneOpen" prop="age" label="Age" width="54" align="center" sortable />
             <el-table-column v-if="!rightPaneOpen" prop="usefulLife" label="Life" width="50" align="center" />
-            <el-table-column v-if="!rightPaneOpen" prop="auditInterval" label="Audit" width="54" align="center" sortable />
-            <el-table-column v-if="!rightPaneOpen" label="Maint. Status" width="110" align="center"
-              :filters="oaStatusFilters" :filter-method="colFilter('status')">
-              <template #default="{ row }">
-                <span :style="{ color: row.status === 'Severe Overdue' ? '#ef4444' : row.status === 'Minor Overdue' ? '#f59e0b' : '#10b981', fontSize: '0.68rem', fontWeight: 600 }">
-                  {{ row.status }}
-                </span>
-              </template>
-            </el-table-column>
-            <el-table-column v-if="!rightPaneOpen" label="Defect St." width="80" align="center"
-              :filters="oaDefectFilters" :filter-method="colFilter('rectificationStatus')">
-              <template #default="{ row }">
-                <span :style="{ color: row.rectificationStatus === 'Fail' ? '#ef4444' : '#10b981', fontWeight: 600, fontSize: '0.72rem' }">
-                  {{ row.rectificationStatus }}
-                </span>
-              </template>
-            </el-table-column>
             <el-table-column v-if="!rightPaneOpen" prop="rectificationDate" label="Rect. Date" width="92" align="center" />
           </el-table>
 
@@ -575,12 +584,15 @@ onUnmounted(() => { barChart?.dispose(); scatterChart?.dispose(); detailChart?.d
             @row-mouseenter="handleRowHover"
             @row-mouseleave="() => handleRowHover(null)"
           >
-            <!-- Always visible: identity + scores -->
+            <!-- Always visible: identity + scores + updated scores -->
             <el-table-column label="Asset" min-width="130" show-overflow-tooltip fixed="left">
               <template #default="{ row }">
                 <span class="asset-name-cell">{{ row.name }}</span>
                 <div class="asset-sub-cell">{{ row.id }}</div>
               </template>
+            </el-table-column>
+            <el-table-column label="System" width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.systemName }}</template>
             </el-table-column>
             <el-table-column label="SubSys" width="90" show-overflow-tooltip
               :filters="iaSubSysFilters" :filter-method="colFilter('subSystem')">
@@ -618,36 +630,38 @@ onUnmounted(() => { barChart?.dispose(); scatterChart?.dispose(); detailChart?.d
                 </el-tag>
               </template>
             </el-table-column>
+            <!-- Updated scores for IA -->
+            <el-table-column label="Phys. Upd." width="82" align="center">
+              <template #default="{ row }">
+                <span v-if="row.pcaUpdatedScore" class="sc score-pass updated-score">{{ row.pcaUpdatedScore }}</span>
+                <span v-else class="na-dash">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="Defect Upd." width="86" align="center">
+              <template #default="{ row }">
+                <span v-if="row.defectUpdatedScore" class="sc score-pass updated-score">{{ row.defectUpdatedScore }}</span>
+                <span v-else class="na-dash">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="Overall Upd." width="90" align="center">
+              <template #default="{ row }">
+                <span v-if="row.overallUpdatedScore" class="sc score-pass updated-score overall">{{ row.overallUpdatedScore }}</span>
+                <span v-else class="na-dash">—</span>
+              </template>
+            </el-table-column>
 
             <!-- Detail columns: only shown when right pane is collapsed -->
-            <el-table-column v-if="!rightPaneOpen" label="Crit" width="56" align="center"
+            <el-table-column v-if="!rightPaneOpen" label="Crit." width="70" align="center"
               :filters="iaCritFilters" :filter-method="colFilter('criticality')">
               <template #default="{ row }">
-                <span :style="{ color: row.criticality === 'High' ? '#ef4444' : 'inherit', fontWeight: row.criticality === 'High' ? '700' : '400' }">
-                  {{ row.criticality?.charAt(0) }}
+                <span :style="{ color: critColor(row.criticality), fontWeight: 600, fontSize: '0.7rem' }">
+                  {{ row.criticality }}
                 </span>
               </template>
             </el-table-column>
             <el-table-column v-if="!rightPaneOpen" prop="commissionDate" label="Comm." width="88" sortable />
             <el-table-column v-if="!rightPaneOpen" prop="age" label="Age" width="54" align="center" sortable />
             <el-table-column v-if="!rightPaneOpen" prop="usefulLife" label="Life" width="50" align="center" />
-            <el-table-column v-if="!rightPaneOpen" prop="auditInterval" label="Audit" width="54" align="center" sortable />
-            <el-table-column v-if="!rightPaneOpen" label="Maint. Status" width="110" align="center"
-              :filters="iaStatusFilters" :filter-method="colFilter('status')">
-              <template #default="{ row }">
-                <span :style="{ color: row.status === 'Severe Overdue' ? '#ef4444' : row.status === 'Minor Overdue' ? '#f59e0b' : '#10b981', fontSize: '0.68rem', fontWeight: 600 }">
-                  {{ row.status }}
-                </span>
-              </template>
-            </el-table-column>
-            <el-table-column v-if="!rightPaneOpen" label="Defect St." width="80" align="center"
-              :filters="iaDefectFilters" :filter-method="colFilter('rectificationStatus')">
-              <template #default="{ row }">
-                <span :style="{ color: row.rectificationStatus === 'Fail' ? '#ef4444' : '#10b981', fontWeight: 600, fontSize: '0.72rem' }">
-                  {{ row.rectificationStatus }}
-                </span>
-              </template>
-            </el-table-column>
             <el-table-column v-if="!rightPaneOpen" prop="rectificationDate" label="Rect. Date" width="92" align="center" />
           </el-table>
 
@@ -943,6 +957,15 @@ onUnmounted(() => { barChart?.dispose(); scatterChart?.dispose(); detailChart?.d
   font-size: 0.7rem;
   color: #94a3b8;
   font-weight: 400;
+}
+.updated-score {
+  background: rgba(16, 185, 129, 0.12);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+.na-dash {
+  color: #415a77;
+  font-size: 0.75rem;
 }
 
 .table-wrapper {

@@ -101,22 +101,60 @@ const generateAssets = () => {
         const defectBaseline = assetType === 'IA' ? 4 : null
 
         if (rand < 0.90) {
-          // Pass: component scores ≤ their baselines
-          pca    = Math.max(0.1, pcaBaseline - Math.random() * 0.9)
-          fca    = Math.max(0.1, fcaBaseline - Math.random() * 0.9)
-          rra    = Math.max(0.1, rraBaseline - Math.random() * 0.9)
-          defect = assetType === 'IA' ? Math.max(0.1, 4 - Math.random() * 0.9) : null
+          // ── PASS ──────────────────────────────────────────────────────
+          // OA: all components below their baselines
+          // IA: individual scores can vary, but overall must stay below 4
+          if (assetType === 'OA') {
+            pca = Math.max(0.1, pcaBaseline - Math.random() * 0.9)
+            fca = Math.max(0.1, fcaBaseline - Math.random() * 0.9)
+            rra = Math.max(0.1, rraBaseline - Math.random() * 0.9)
+            defect = null
+          } else {
+            // IA pass: generate freely but clamp overall to < 4
+            pca    = Math.max(0.1, 3.5 + (Math.random() - 0.5) * 2.5)   // 2.25–4.75 range
+            defect = Math.max(0.1, 3.5 + (Math.random() - 0.5) * 2.5)
+            // If overall would be ≥ 4, scale both down
+            if (IA_WEIGHTS.pca * pca + IA_WEIGHTS.defect * defect >= 4) {
+              const scale = 3.7 / (IA_WEIGHTS.pca * pca + IA_WEIGHTS.defect * defect)
+              pca *= scale; defect *= scale
+            }
+            fca = null; rra = null
+          }
         } else {
-          // Fail: push at least the primary scores above baseline
-          pca    = pcaBaseline + Math.random() * 1.5
-          fca    = fcaBaseline + Math.random() * 1.5
-          rra    = rraBaseline + Math.random() * 1.5
-          defect = assetType === 'IA' ? 4 + Math.random() * 1.5 : null
+          // ── FAIL ──────────────────────────────────────────────────────
+          // OA: randomly fail 1, 2 or all 3 components (at least 1 must fail)
+          // IA: only overall must exceed 4; individual scores may vary
+          if (assetType === 'OA') {
+            const failPca = Math.random() > 0.25
+            const failFca = Math.random() > 0.25
+            // Ensure at least one fails
+            const failRra = (!failPca && !failFca) ? true : Math.random() > 0.35
+            pca = failPca
+              ? pcaBaseline + 0.2 + Math.random() * 1.3
+              : Math.max(0.1, pcaBaseline - Math.random() * 0.9)
+            fca = failFca
+              ? fcaBaseline + 0.2 + Math.random() * 1.3
+              : Math.max(0.1, fcaBaseline - Math.random() * 0.9)
+            rra = failRra
+              ? rraBaseline + 0.2 + Math.random() * 1.3
+              : Math.max(0.1, rraBaseline - Math.random() * 0.9)
+            defect = null
+          } else {
+            // IA fail: generate freely but ensure overall ≥ 4
+            pca    = Math.max(0.1, 4 + (Math.random() - 0.3) * 2.5)   // bias above 4
+            defect = Math.max(0.1, 4 + (Math.random() - 0.3) * 2.5)
+            // If overall is still < 4, nudge up
+            if (IA_WEIGHTS.pca * pca + IA_WEIGHTS.defect * defect < 4) {
+              const extra = (4.1 - (IA_WEIGHTS.pca * pca + IA_WEIGHTS.defect * defect)) / (IA_WEIGHTS.pca + IA_WEIGHTS.defect)
+              pca += extra; defect += extra
+            }
+            fca = null; rra = null
+          }
         }
 
-        const fcaStr    = fca.toFixed(1)
+        const fcaStr    = fca    !== null ? fca.toFixed(1)    : null
         const pcaStr    = pca.toFixed(1)
-        const rraStr    = rra.toFixed(1)
+        const rraStr    = rra    !== null ? rra.toFixed(1)    : null
         const defectStr = defect !== null ? defect.toFixed(1) : null
 
         // Overall scores with type-specific weightage
@@ -131,24 +169,40 @@ const generateAssets = () => {
 
         const acaStr = overallScore
 
-        // Pass/Fail: IA uses pca + defect; OA uses all three components
-        const isComponentFail = assetType === 'IA'
-          ? (Number(pcaStr) > pcaBaseline) || (defect !== null && defect > defectBaseline)
-          : (Number(fcaStr) > fcaBaseline) || (Number(pcaStr) > pcaBaseline) || (Number(rraStr) > rraBaseline)
-        const finalActualVal = Number(overallScore)
-        const passFail = (isComponentFail || finalActualVal > overallBaseline) ? 'Fail' : 'Pass'
+        // Pass/Fail:
+        // OA — fail if ANY single component > its baseline
+        // IA — fail only if overall > overall baseline
+        const oaComponentFail = (Number(fcaStr) > fcaBaseline) || (Number(pcaStr) > pcaBaseline) || (Number(rraStr) > rraBaseline)
+        const finalActualVal  = Number(overallScore)
+        const passFail = assetType === 'IA'
+          ? (finalActualVal > overallBaseline ? 'Fail' : 'Pass')
+          : ((oaComponentFail || finalActualVal > overallBaseline) ? 'Fail' : 'Pass')
 
-        // Strict Binary Status based on Pass/Fail
-        let status = 'On Track'
-        if (passFail === 'Fail') {
-            status = 'Severe Overdue'
-        } else {
-            status = 'On Track'
+        // Updated scores — generated for ~70% of failed assets (post-remediation reassessment)
+        let pcaUpdatedScore    = null
+        let fcaUpdatedScore    = null
+        let rraUpdatedScore    = null
+        let defectUpdatedScore = null
+        let overallUpdatedScore = null
+        if (passFail === 'Fail' && Math.random() < 0.70) {
+          if (assetType === 'OA') {
+            pcaUpdatedScore    = Math.max(0.1, pcaBaseline    - Math.random() * 0.8).toFixed(1)
+            fcaUpdatedScore    = Math.max(0.1, fcaBaseline    - Math.random() * 0.8).toFixed(1)
+            rraUpdatedScore    = Math.max(0.1, rraBaseline    - Math.random() * 0.8).toFixed(1)
+            overallUpdatedScore = (OA_WEIGHTS.pca * Number(pcaUpdatedScore) + OA_WEIGHTS.fca * Number(fcaUpdatedScore) + OA_WEIGHTS.rra * Number(rraUpdatedScore)).toFixed(2)
+          } else {
+            pcaUpdatedScore     = Math.max(0.1, 4 - Math.random() * 0.8).toFixed(1)
+            defectUpdatedScore  = Math.max(0.1, 4 - Math.random() * 0.8).toFixed(1)
+            overallUpdatedScore = (IA_WEIGHTS.pca * Number(pcaUpdatedScore) + IA_WEIGHTS.defect * Number(defectUpdatedScore)).toFixed(2)
+          }
         }
 
-        const reviewStatus = (status === 'Severe Overdue') 
-            ? (Math.random() > 0.5 ? 'Pending' : 'Complete') 
-            : null
+        const critRoll = Math.random()
+        const criticality = critRoll > 0.65 ? 'High' : critRoll > 0.30 ? 'Medium' : 'Low'
+
+        const reviewStatus = passFail === 'Fail'
+          ? (Math.random() > 0.5 ? 'Pending' : 'Complete')
+          : null
 
         const subSystem = system.subs[Math.floor(Math.random() * system.subs.length)]
 
@@ -157,31 +211,35 @@ const generateAssets = () => {
           name: `${system.name} Unit ${i + 1}`,
           lineId: line.id,
           systemId: system.id,
-          subSystem: subSystem,
+          systemName: system.name,
+          subSystem,
           assetType,
           commissionDate: `1/1/${commissionedYear}`,
-          age: age,
-          usefulLife: usefulLife,
+          age,
+          usefulLife,
           acaScore: finalActualVal,
           baseline: baseVal,
           overallScore,
           overallBaseline,
-          status: status,
-          passFail: passFail,
-          reviewStatus: reviewStatus,
-          criticality: Math.random() > 0.7 ? 'High' : 'Normal',
-          // OA: PCA + FCA + RRA;  IA: PCA + Defect (no FCA/RRA in UI)
+          passFail,
+          reviewStatus,
+          criticality,
+          // Component scores
           pcaScore:       pcaStr,
-          pcaBaseline:    pcaBaseline,
+          pcaBaseline,
           fcaScore:       assetType === 'IA' ? null : fcaStr,
           fcaBaseline:    assetType === 'IA' ? null : fcaBaseline,
           rraScore:       assetType === 'IA' ? null : rraStr,
           rraBaseline:    assetType === 'IA' ? null : rraBaseline,
           defectScore:    assetType === 'IA' ? defectStr : null,
           defectBaseline: assetType === 'IA' ? defectBaseline : null,
-          auditInterval: Math.random() > 0.5 ? 3 : 5,
+          // Updated scores (post-remediation, null if not yet reassessed)
+          pcaUpdatedScore,
+          fcaUpdatedScore,
+          rraUpdatedScore,
+          defectUpdatedScore,
+          overallUpdatedScore,
           location: 'GBD',
-          rectificationStatus: Math.random() > 0.8 ? 'Fail' : 'Pass',
           rectificationDate: Math.random() > 0.7 ? `1/${Math.floor(Math.random()*28)+1}/2026` : '-'
         })
         idCounter++

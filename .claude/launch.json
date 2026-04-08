@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "olive-am-aca-vue",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeExecutable": "/bin/bash",
+      "runtimeArgs": ["-c", "export PATH=/Users/ervincheng/.nvm/versions/node/v20.19.0/bin:$PATH && cd /Users/ervincheng/Documents/Data/CodingFolder/OliveAmAcaVue && npm run dev -- --port 5173"],
       "port": 5173
     }
   ]

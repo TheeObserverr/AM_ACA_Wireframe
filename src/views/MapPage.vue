@@ -74,6 +74,13 @@ const hoveredItem  = ref(null)   // { type:'station'|'segment', id }
 const tooltipPos   = ref({ x: 0, y: 0 })
 const showTooltip  = ref(false)
 
+// ─── Marker Mode ───────────────────────────────────────
+const markerMode = ref('status')   // 'status' | 'pie'
+function toggleMarkerMode() {
+  markerMode.value = markerMode.value === 'status' ? 'pie' : 'status'
+  redrawStations()
+}
+
 // ─── Helpers ───────────────────────────────────────────
 function getLineColor(lineId) {
   return LINES.find(l => l.id === lineId)?.color || '#778da9'
@@ -215,27 +222,70 @@ function drawSegments() {
   })
 }
 
+/** Generate an SVG pie-chart DivIcon for a station */
+function makePieIcon(stId, size = 16) {
+  const assets = getFilteredAssets(stId)
+  const total  = assets.length
+  const fail   = assets.filter(a => a.passFail === 'Fail').length
+  const r      = (size - 2) / 2   // inner radius, leaving 1px border space
+  const cx = size / 2, cy = size / 2
+
+  let inner
+  if (total === 0) {
+    inner = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#415a77"/>`
+  } else if (fail === 0) {
+    inner = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#52c41a"/>`
+  } else if (fail === total) {
+    inner = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#FF4D4F"/>`
+  } else {
+    const angle = 2 * Math.PI * fail / total
+    const x1 = cx + r * Math.cos(-Math.PI / 2)
+    const y1 = cy + r * Math.sin(-Math.PI / 2)
+    const x2 = cx + r * Math.cos(-Math.PI / 2 + angle)
+    const y2 = cy + r * Math.sin(-Math.PI / 2 + angle)
+    const la  = fail / total > 0.5 ? 1 : 0
+    inner = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#52c41a"/>
+      <path d="M${cx},${cy} L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 ${la},1 ${x2.toFixed(2)},${y2.toFixed(2)} Z" fill="#FF4D4F"/>`
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
+    ${inner}
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#fff" stroke-width="1.5"/>
+  </svg>`
+
+  return L.divIcon({ html: svg, className: 'pie-marker', iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
+}
+
+function attachStationEvents(stId, marker) {
+  marker.on('mouseover', e => { onStationHover(stId, e) })
+  marker.on('mousemove', e => { updateTooltipPos(e) })
+  marker.on('mouseout',  () => { onFeatureLeave(stId, 'station') })
+  marker.on('click',     () => { onFeatureClick('station', stId) })
+}
+
 function drawStations() {
   Object.values(STATIONS).forEach(st => {
-    // Stations always show their health status colour, never the line colour
-    const statusColor = locationStatusColor(st.id)
-    const cm = L.circleMarker(st.coords, {
-      radius:      7,
-      fillColor:   statusColor,
-      color:       '#fff',
-      weight:      1.5,
-      opacity:     1,
-      fillOpacity: 1,
-    })
-
-    cm.on('mouseover', e => { onStationHover(st.id, e) })
-    cm.on('mousemove', e => { updateTooltipPos(e) })
-    cm.on('mouseout',  () => { onFeatureLeave(st.id, 'station') })
-    cm.on('click',     () => { onFeatureClick('station', st.id) })
-
-    cm.addTo(map)
-    stationLayers[st.id] = cm
+    let marker
+    if (markerMode.value === 'pie') {
+      marker = L.marker(st.coords, { icon: makePieIcon(st.id) })
+    } else {
+      marker = L.circleMarker(st.coords, {
+        radius: 7, fillColor: locationStatusColor(st.id),
+        color: '#fff', weight: 1.5, opacity: 1, fillOpacity: 1,
+      })
+    }
+    attachStationEvents(st.id, marker)
+    marker.addTo(map)
+    stationLayers[st.id] = marker
   })
+}
+
+function redrawStations() {
+  if (!map) return
+  Object.values(stationLayers).forEach(m => m.remove())
+  Object.keys(stationLayers).forEach(k => delete stationLayers[k])
+  drawStations()
+  // Re-apply any active line filter opacity
+  if (filterLine.value) applyLineFilter()
 }
 
 // ─── Hover Handlers ────────────────────────────────────
@@ -253,9 +303,12 @@ function onStationHover(stId, e) {
   showTooltip.value = true
   updateTooltipPos(e)
 
-  // Keep status colour — just grow the radius and thicken the border to highlight
-  const statusColor = locationStatusColor(stId)
-  stationLayers[stId]?.setStyle({ fillColor: statusColor, radius: 12, weight: 3, color: '#fff' })
+  if (markerMode.value === 'pie') {
+    stationLayers[stId]?.setIcon(makePieIcon(stId, 24))
+  } else {
+    const statusColor = locationStatusColor(stId)
+    stationLayers[stId]?.setStyle({ fillColor: statusColor, radius: 12, weight: 3, color: '#fff' })
+  }
 }
 
 function onFeatureLeave(id, type) {
@@ -277,12 +330,16 @@ function onFeatureLeave(id, type) {
       }
     }
   } else {
-    // Restore station to status colour at normal radius — never line colour
     const st = STATIONS[id]
     if (st) {
-      const statusColor = locationStatusColor(id)
-      const onLine      = locationMatchesLine(id, 'station')
-      stationLayers[id]?.setStyle({ fillColor: statusColor, radius: 7, weight: 1.5, fillOpacity: onLine ? 1 : 0.25 })
+      const onLine = locationMatchesLine(id, 'station')
+      if (markerMode.value === 'pie') {
+        stationLayers[id]?.setIcon(makePieIcon(id, 16))
+        stationLayers[id]?.setOpacity(onLine ? 1 : 0.25)
+      } else {
+        const statusColor = locationStatusColor(id)
+        stationLayers[id]?.setStyle({ fillColor: statusColor, radius: 7, weight: 1.5, fillOpacity: onLine ? 1 : 0.25 })
+      }
     }
   }
 }
@@ -335,12 +392,17 @@ function applyLineFilter() {
   })
 
   Object.entries(stationLayers).forEach(([stId, cm]) => {
-    if (stId === hovId) return    // don't disturb the currently hovered station
+    if (stId === hovId) return
     const st = STATIONS[stId]
     if (!st) return
-    const onLine      = !filterLine.value || st.lineIds.includes(filterLine.value)
-    const statusColor = locationStatusColor(stId)   // always status colour, never line colour
-    cm.setStyle({ fillColor: statusColor, radius: 7, fillOpacity: onLine ? 1 : 0.18, weight: onLine ? 1.5 : 0.5 })
+    const onLine = !filterLine.value || st.lineIds.includes(filterLine.value)
+    if (markerMode.value === 'pie') {
+      cm.setIcon(makePieIcon(stId, 16))
+      cm.setOpacity(onLine ? 1 : 0.18)
+    } else {
+      const statusColor = locationStatusColor(stId)
+      cm.setStyle({ fillColor: statusColor, radius: 7, fillOpacity: onLine ? 1 : 0.18, weight: onLine ? 1.5 : 0.5 })
+    }
   })
   // Pan to line extent if selected
   if (filterLine.value && map) {
@@ -359,12 +421,17 @@ function applyLineFilter() {
 function refreshColors() {
   const hovId = hoveredItem.value?.id
 
-  // Always refresh station colours
+  // Always refresh station colours/icons
   Object.entries(stationLayers).forEach(([stId, cm]) => {
     if (stId === hovId) return
-    const onLine      = !filterLine.value || (STATIONS[stId]?.lineIds.includes(filterLine.value))
-    const statusColor = locationStatusColor(stId)
-    cm.setStyle({ fillColor: statusColor, radius: 7, fillOpacity: onLine ? 1 : 0.18 })
+    const onLine = !filterLine.value || (STATIONS[stId]?.lineIds.includes(filterLine.value))
+    if (markerMode.value === 'pie') {
+      cm.setIcon(makePieIcon(stId, 16))
+      cm.setOpacity(onLine ? 1 : 0.18)
+    } else {
+      const statusColor = locationStatusColor(stId)
+      cm.setStyle({ fillColor: statusColor, radius: 7, fillOpacity: onLine ? 1 : 0.18 })
+    }
   })
 
   // If a line is filtered, refresh those segments too (status may have changed)
@@ -442,6 +509,12 @@ watch(sidebarOpen, () => {
           <el-option v-for="sub in availableSubs" :key="sub" :label="sub" :value="sub" />
         </el-select>
       </div>
+
+      <!-- Marker mode toggle -->
+      <button :class="['marker-mode-btn', { active: markerMode === 'pie' }]" @click="toggleMarkerMode" title="Toggle pie chart markers">
+        <span v-if="markerMode === 'status'">🥧 Pie View</span>
+        <span v-else>🔴 Status View</span>
+      </button>
 
       <!-- Legend pushed to right -->
       <div class="fb-legend">
@@ -921,6 +994,24 @@ watch(sidebarOpen, () => {
   color: #555 !important;
 }
 :deep(.leaflet-control-attribution a) { color: #555 !important; }
+
+/* Marker mode toggle button */
+.marker-mode-btn {
+  padding: 4px 10px;
+  border: 1px solid #2a3a52;
+  border-radius: 6px;
+  background: #0d1b2a;
+  color: #c8d6e5;
+  font-size: 0.72rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+.marker-mode-btn:hover { background: #1a2d42; border-color: #415a77; }
+.marker-mode-btn.active { background: #1e3a5f; border-color: #3b82f6; color: #93c5fd; }
+
+/* Remove default Leaflet marker styles for pie markers */
+:deep(.pie-marker) { background: none !important; border: none !important; }
 </style>
 
 <!-- Global styles for the tooltip (Teleported to body, so NOT scoped) -->
